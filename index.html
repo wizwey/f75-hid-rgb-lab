@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>F75 HID RGB Lab — 非官方有线灯光控制面板</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #181c26;
+    --panel-2: #202636;
+    --border: #2c354a;
+    --text: #e6ecf5;
+    --muted: #93a1b8;
+    --accent: #38bdf8;
+    --accent-2: #a78bfa;
+    --ok: #34d399;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at top right, #1b2238 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 40px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; font-weight: 800; color: #0b0e14; font-size: 16px;
+  }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+    border-radius: 999px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.err { background: var(--danger); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); background: var(--panel-2);
+    color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 13px;
+    transition: all .15s ease;
+  }
+  button:hover { border-color: var(--accent); background: #263047; }
+  button.primary {
+    background: linear-gradient(135deg, #0ea5e9, #6366f1); border-color: transparent;
+    color: #fff; font-weight: 600;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+  button.danger { border-color: rgba(248,113,113,.4); color: #fecaca; }
+  button.danger:hover { background: rgba(248,113,113,.15); border-color: var(--danger); }
+  .tabs { display: flex; gap: 8px; margin: 18px 0 14px; }
+  .tab {
+    padding: 9px 18px; border-radius: 9px; background: var(--panel);
+    border: 1px solid var(--border); color: var(--muted); font-weight: 600;
+  }
+  .tab.active {
+    color: #fff; border-color: var(--accent);
+    background: linear-gradient(180deg, rgba(56,189,248,.18), rgba(56,189,248,.06));
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 15px; color: #f1f5f9; }
+  .hidden { display: none !important; }
+  .effect-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 9px;
+  }
+  .eff-btn {
+    text-align: left; padding: 10px 12px; border-radius: 10px;
+    background: var(--panel-2); border: 1px solid var(--border);
+  }
+  .eff-btn .id { font-size: 11px; color: var(--muted); }
+  .eff-btn .name { font-size: 13px; font-weight: 600; margin-top: 2px; }
+  .eff-btn.active {
+    border-color: var(--accent);
+    background: rgba(56,189,248,.15);
+    box-shadow: 0 0 0 1px rgba(56,189,248,.35) inset;
+  }
+  .controls-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;
+  }
+  .field label {
+    display: flex; justify-content: space-between; font-size: 13px;
+    color: var(--muted); margin-bottom: 6px;
+  }
+  .field label span.val { color: var(--text); font-weight: 600; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  input[type="color"] {
+    width: 44px; height: 32px; border: 1px solid var(--border); border-radius: 6px;
+    background: transparent; padding: 0; cursor: pointer;
+  }
+  select {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    font-size: 13px;
+  }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .swatch {
+    width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2);
+    cursor: pointer; padding: 0;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  /* Interactive Keyboard */
+  .kb-shell {
+    overflow-x: auto; padding: 14px; background: #0c0f16;
+    border: 1px solid var(--border); border-radius: 12px; user-select: none;
+  }
+  .kb-board { position: relative; height: 332px; margin: 0 auto; }
+  .key {
+    position: absolute; height: 48px; border-radius: 7px;
+    border: 1px solid rgba(255,255,255,.16);
+    background: #1d2433; color: #f8fafc;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 600; cursor: crosshair;
+    transition: transform .06s ease;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  }
+  .key:hover { transform: translateY(-1px); border-color: #fff; }
+  .key.knob {
+    border-radius: 50%; border: 2px solid #475569;
+    background: radial-gradient(circle at 35% 35%, #475569, #1e293b);
+    color: var(--muted); cursor: default; font-size: 10px;
+  }
+  .stream-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;
+  }
+  .stream-card {
+    padding: 14px; border-radius: 11px; background: var(--panel-2);
+    border: 1px solid var(--border); cursor: pointer;
+  }
+  .stream-card.active {
+    border-color: var(--accent-2); background: rgba(167,139,250,.15);
+  }
+  .stream-card .title { font-weight: 700; font-size: 14px; }
+  .stream-card .desc { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; padding: 10px 16px;
+    border-radius: 9px; background: #1e293b; border: 1px solid var(--accent);
+    color: #fff; font-size: 13px; box-shadow: 0 10px 28px rgba(0,0,0,.45);
+    opacity: 0; pointer-events: none; transition: opacity .2s ease;
+  }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: var(--danger); background: #3b171b; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">F75</div>
+      <div>
+        <h1>F75 HID RGB Lab（非官方灯光控制面板）</h1>
+        <div class="sub">仅供学习交流 · 非官方开源项目，与 AULA / 狼蛛无任何关联 · 零依赖本地运行</div>
+      </div>
+    </div>
+    <div class="actions">
+      <span class="badge"><span class="dot" id="connDot"></span><span id="connText">正在连接...</span></span>
+      <button id="btnRefresh">刷新状态</button>
+      <button class="danger" id="btnOff">关闭灯光</button>
+      <button id="btnRestore">恢复初始备份</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="builtin">内置灯效</button>
+    <button class="tab" data-tab="perkey">单键 RGB 涂色</button>
+    <button class="tab" data-tab="stream">流式动态灯效</button>
+  </div>
+
+  <!-- Tab 1: Built-in effects -->
+  <section id="tab-builtin">
+    <div class="card">
+      <h2>选择内置灯效（直接保存到键盘板载内存）</h2>
+      <div class="effect-grid" id="effectGrid"></div>
+    </div>
+
+    <div class="card">
+      <h2>参数调节</h2>
+      <div class="controls-grid">
+        <div class="field">
+          <label>灯光亮度 <span class="val" id="briVal">9</span></label>
+          <input type="range" id="briSlider" min="0" max="9" value="9">
+        </div>
+        <div class="field">
+          <label>动画速度 <span class="val" id="spdVal">3</span></label>
+          <input type="range" id="spdSlider" min="0" max="4" value="3">
+        </div>
+        <div class="field">
+          <label>颜色模式</label>
+          <div class="row">
+            <label style="margin:0; gap:6px; align-items:center; color:var(--text);">
+              <input type="checkbox" id="chkColorful" checked> 七彩混色
+            </label>
+            <input type="color" id="effectColor" value="#00ccff">
+            <span id="effectColorHex" style="font-size:12px; color:var(--muted);">#00ccff</span>
+          </div>
+          <div class="swatches" id="effectSwatches"></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:16px;">
+        <button class="primary" id="btnApplyBuiltin">应用灯效到键盘</button>
+        <span class="sub" id="currentInfo"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>侧灯条与休眠设置</h2>
+      <div class="controls-grid">
+        <div class="field">
+          <label>左侧白色灯条模式（Esc 旁）</label>
+          <div class="row">
+            <select id="sideSelect" style="flex:1;"></select>
+            <button id="btnApplySide">应用</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>无线休眠时间（2.4G / 蓝牙下生效）</label>
+          <div class="row">
+            <select id="sleepSelect" style="flex:1;"></select>
+            <button id="btnApplySleep">应用</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Per-key RGB -->
+  <section id="tab-perkey" class="hidden">
+    <div class="card">
+      <h2>一键主题预设</h2>
+      <div class="row" id="themeButtons"></div>
+    </div>
+
+    <div class="card">
+      <h2>点击或拖动按键涂色（80 键 ANSI 实机键位）</h2>
+      <div class="row" style="margin-bottom:12px;">
+        <span style="font-size:13px; color:var(--muted);">画笔颜色：</span>
+        <input type="color" id="brushColor" value="#38bdf8">
+        <button id="btnEraser">橡皮擦 (#000000)</button>
+        <button id="btnFillAll">全键填充</button>
+        <button id="btnClearAll">全部熄灭</button>
+        <button class="primary" id="btnApplyPerKey" style="margin-left:auto;">应用到键盘</button>
+      </div>
+      <div class="swatches" id="brushSwatches" style="margin-bottom:12px;"></div>
+      <div class="kb-shell">
+        <div class="kb-board" id="kbBoard"></div>
+      </div>
+      <div class="hint">
+        提示：在键盘图中按住鼠标左键拖动可连续上色。点击「应用到键盘」后会自动写入板载静态单键表并切换到自定义模式，断电重启仍会保留。
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 3: Live stream -->
+  <section id="tab-stream" class="hidden">
+    <div class="card">
+      <h2>电脑实时流式动态灯效（18 FPS 安全帧率）</h2>
+      <div class="stream-grid" id="streamGrid"></div>
+      <div class="controls-grid" style="margin-top:16px;">
+        <div class="field">
+          <label>动画速度倍率 <span class="val" id="streamSpdVal">1.0x</span></label>
+          <input type="range" id="streamSpd" min="0.3" max="2.5" step="0.1" value="1.0">
+        </div>
+        <div class="field">
+          <label>最大亮度 <span class="val" id="streamBriVal">85%</span></label>
+          <input type="range" id="streamBri" min="0.2" max="1.0" step="0.05" value="0.85">
+        </div>
+      </div>
+      <div class="row" style="margin-top:16px;">
+        <button class="primary" id="btnStreamStart">开始动态灯效</button>
+        <button class="danger" id="btnStreamStop">停止</button>
+        <span class="sub" id="streamStatusText">未运行</span>
+      </div>
+      <div class="hint">
+        安全说明：已强制锁定最低帧间隔 ≥ 48ms（约 18 FPS），避免占满键盘主控扫描循环导致丢键或连击；此模式仅在内存实时刷新，不会磨损闪存。
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SWATCHES = ['#ff3b30','#ff9500','#ffd60a','#34c759','#00e5ff','#0a84ff','#bf5af2','#ff2d55','#ffffff'];
+let meta = null;
+let selectedEffect = 18;
+let selectedStreamMode = 'rainbow_wave';
+let keyColors = {}; // str(led) -> '#rrggbb'
+let isPainting = false;
+let brushHex = '#38bdf8';
+
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, isErr = false) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+async function api(url, method = 'GET', body = null) {
+  const opts = { method, headers: {} };
+  if (body !== null) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function buildSwatches(containerId, onPick) {
+  const box = $(containerId);
+  box.innerHTML = '';
+  SWATCHES.forEach(hex => {
+    const b = document.createElement('button');
+    b.className = 'swatch';
+    b.style.background = hex;
+    b.title = hex;
+    b.onclick = () => onPick(hex);
+    box.appendChild(b);
+  });
+}
+
+function renderEffects() {
+  const grid = $('effectGrid');
+  grid.innerHTML = '';
+  meta.effects.filter(e => e.id !== 21).forEach(e => {
+    const btn = document.createElement('button');
+    btn.className = 'eff-btn' + (e.id === selectedEffect ? ' active' : '');
+    btn.innerHTML = `<div class="id">#${e.id} · ${e.name_en}</div><div class="name">${e.name_zh}</div>`;
+    btn.onclick = () => {
+      selectedEffect = e.id;
+      document.querySelectorAll('.eff-btn').forEach(x => x.classList.remove('active'));
+      btn.classList.add('active');
+    };
+    grid.appendChild(btn);
+  });
+}
+
+function renderKeyboard() {
+  const board = $('kbBoard');
+  const unit = 56;
+  const rowH = 54;
+  board.style.width = `${Math.ceil(meta.layout.width_u * unit)}px`;
+  board.style.height = `${meta.layout.rows * rowH + 6}px`;
+  board.innerHTML = '';
+
+  const paintKey = (el, led) => {
+    keyColors[String(led)] = brushHex;
+    el.style.background = brushHex;
+    el.style.color = isLight(brushHex) ? '#0f172a' : '#f8fafc';
+    el.style.textShadow = isLight(brushHex) ? 'none' : '0 1px 2px rgba(0,0,0,.8)';
+  };
+
+  meta.layout.keys.forEach(k => {
+    const el = document.createElement('div');
+    el.className = 'key';
+    el.dataset.led = String(k.led);
+    el.style.left = `${k.x * unit + 2}px`;
+    el.style.top = `${k.row * rowH + 2}px`;
+    el.style.width = `${k.w * unit - 4}px`;
+    el.textContent = k.name;
+    const hex = keyColors[String(k.led)] || '#000000';
+    el.style.background = hex;
+    if (isLight(hex)) {
+      el.style.color = '#0f172a';
+      el.style.textShadow = 'none';
+    }
+    el.onmousedown = (ev) => { ev.preventDefault(); isPainting = true; paintKey(el, k.led); };
+    el.onmouseenter = () => { if (isPainting) paintKey(el, k.led); };
+    board.appendChild(el);
+  });
+
+  if (meta.layout.knob) {
+    const k = meta.layout.knob;
+    const el = document.createElement('div');
+    el.className = 'key knob';
+    el.style.left = `${k.x * unit + 5}px`;
+    el.style.top = `${k.row * rowH + 2}px`;
+    el.style.width = `${k.w * unit - 10}px`;
+    el.textContent = '旋钮';
+    board.appendChild(el);
+  }
+}
+
+function isLight(hex) {
+  const s = hex.replace('#', '');
+  if (s.length !== 6) return false;
+  const r = parseInt(s.slice(0,2), 16);
+  const g = parseInt(s.slice(2,4), 16);
+  const b = parseInt(s.slice(4,6), 16);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 155;
+}
+
+function applyColorsToBoard(map) {
+  keyColors = { ...map };
+  document.querySelectorAll('.key[data-led]').forEach(el => {
+    const hex = keyColors[el.dataset.led] || '#000000';
+    el.style.background = hex;
+    el.style.color = isLight(hex) ? '#0f172a' : '#f8fafc';
+    el.style.textShadow = isLight(hex) ? 'none' : '0 1px 2px rgba(0,0,0,.8)';
+  });
+}
+
+function updateStatusUI(st) {
+  if (!st || !st.connected) {
+    $('connDot').className = 'dot err';
+    $('connText').textContent = '未连接键盘';
+    return;
+  }
+  $('connDot').className = 'dot ok';
+  $('connText').textContent = `已连接 AULA F75 · #${st.effect} ${st.effect_name_zh}`;
+  selectedEffect = st.effect;
+  document.querySelectorAll('.eff-btn').forEach(btn => {
+    const id = parseInt(btn.querySelector('.id').textContent.slice(1), 10);
+    btn.classList.toggle('active', id === selectedEffect);
+  });
+  $('briSlider').value = st.brightness;
+  $('briVal').textContent = st.brightness;
+  $('spdSlider').value = st.speed;
+  $('spdVal').textContent = st.speed;
+  $('chkColorful').checked = !!st.colorful;
+  if (st.color_hex) {
+    $('effectColor').value = st.color_hex;
+    $('effectColorHex').textContent = st.color_hex;
+  }
+  $('sideSelect').value = String(st.side_light_mode ?? 0);
+  $('sleepSelect').value = String(st.sleep_seconds ?? 60);
+  $('currentInfo').textContent = `旋钮：${st.knob_mode_zh || '-'} · 系统：${st.os_mode_zh || '-'} · 备份：${st.has_backup ? '已保存' : '未创建'}`;
+  if (st.per_key) applyColorsToBoard(st.per_key);
+  if (st.stream) {
+    $('streamStatusText').textContent = st.stream.running ? `正在播放：${st.stream.mode}` : (st.stream.last_error ? `错误：${st.stream.last_error}` : '未运行');
+  }
+}
+
+async function refreshStatus() {
+  try {
+    const st = await api('/api/status');
+    updateStatusUI(st);
+  } catch (e) {
+    $('connDot').className = 'dot err';
+    $('connText').textContent = '连接失败';
+    toast(e.message, true);
+  }
+}
+
+async function init() {
+  window.addEventListener('mouseup', () => { isPainting = false; });
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const target = tab.dataset.tab;
+      ['builtin', 'perkey', 'stream'].forEach(id => {
+        $('tab-' + id).classList.toggle('hidden', id !== target);
+      });
+    };
+  });
+
+  $('briSlider').oninput = (e) => $('briVal').textContent = e.target.value;
+  $('spdSlider').oninput = (e) => $('spdVal').textContent = e.target.value;
+  $('effectColor').oninput = (e) => {
+    $('effectColorHex').textContent = e.target.value;
+    $('chkColorful').checked = false;
+  };
+  $('brushColor').oninput = (e) => brushHex = e.target.value;
+  $('streamSpd').oninput = (e) => $('streamSpdVal').textContent = Number(e.target.value).toFixed(1) + 'x';
+  $('streamBri').oninput = (e) => $('streamBriVal').textContent = Math.round(Number(e.target.value) * 100) + '%';
+
+  buildSwatches('effectSwatches', (hex) => {
+    $('effectColor').value = hex;
+    $('effectColorHex').textContent = hex;
+    $('chkColorful').checked = false;
+  });
+  buildSwatches('brushSwatches', (hex) => {
+    brushHex = hex;
+    $('brushColor').value = hex;
+  });
+
+  meta = await api('/api/meta');
+  renderEffects();
+  renderKeyboard();
+
+  // Side light & sleep selects
+  $('sideSelect').innerHTML = meta.side_light_modes.map(m => `<option value="${m.id}">${m.id} - ${m.name_zh}</option>`).join('');
+  $('sleepSelect').innerHTML = meta.sleep_options.map(s => `<option value="${s}">${s === 0 ? '永不休眠' : `${s} 秒 (${(s/60).toFixed(s%60?1:0)} 分钟)`}</option>`).join('');
+
+  // Theme buttons
+  const tb = $('themeButtons');
+  meta.themes.forEach(th => {
+    const b = document.createElement('button');
+    b.textContent = th.name_zh;
+    b.onclick = async () => {
+      applyColorsToBoard(th.colors);
+      try {
+        const res = await api('/api/preset', 'POST', { preset: th.id });
+        updateStatusUI({ ...res.status, connected: true, has_backup: true });
+        toast(`已应用主题：${th.name_zh}`);
+      } catch (e) { toast(e.message, true); }
+    };
+    tb.appendChild(b);
+  });
+
+  // Stream mode cards
+  const sg = $('streamGrid');
+  meta.stream_modes.forEach(m => {
+    const d = document.createElement('div');
+    d.className = 'stream-card' + (m.id === selectedStreamMode ? ' active' : '');
+    d.innerHTML = `<div class="title">${m.name_zh}</div><div class="desc">${m.desc}</div>`;
+    d.onclick = () => {
+      selectedStreamMode = m.id;
+      document.querySelectorAll('.stream-card').forEach(x => x.classList.remove('active'));
+      d.classList.add('active');
+    };
+    sg.appendChild(d);
+  });
+
+  $('btnRefresh').onclick = refreshStatus;
+  $('btnOff').onclick = async () => {
+    try {
+      const res = await api('/api/lighting', 'POST', { effect: 0 });
+      updateStatusUI({ ...res.status, connected: true, has_backup: true });
+      toast('已关闭键盘背光');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('btnRestore').onclick = async () => {
+    try {
+      const res = await api('/api/restore', 'POST', {});
+      updateStatusUI({ ...res.status, connected: true, has_backup: true });
+      toast('已从初始备份恢复灯光配置');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('btnApplyBuiltin').onclick = async () => {
+    try {
+      const colorful = $('chkColorful').checked;
+      const body = {
+        effect: selectedEffect,
+        brightness: Number($('briSlider').value),
+        speed: Number($('spdSlider').value),
+        colorful,
+      };
+      if (!colorful) body.color = $('effectColor').value;
+      const res = await api('/api/lighting', 'POST', body);
+      updateStatusUI({ ...res.status, connected: true, has_backup: true });
+      toast(`已应用灯效 #${selectedEffect} ${res.status.effect_name_zh}`);
+    } catch (e) { toast(e.message, true); }
+  };
+  $('btnApplySide').onclick = async () => {
+    try {
+      const res = await api('/api/side-light', 'POST', { mode: Number($('sideSelect').value) });
+      updateStatusUI({ ...res.status, connected: true, has_backup: true });
+      toast(`侧灯条已切换为：${res.status.side_light_name_zh}`);
+    } catch (e) { toast(e.message, true); }
+  };
+  $('btnApplySleep').onclick = async () => {
+    try {
+      const res = await api('/api/sleep', 'POST', { seconds: Number($('sleepSelect').value) });
+      updateStatusUI({ ...res.status, connected: true, has_backup: true });
+      toast('无线休眠时间已保存');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('btnEraser').onclick = () => { brushHex = '#000000'; $('brushColor').value = '#000000'; };
+  $('btnFillAll').onclick = () => {
+    const m = {};
+    meta.layout.keys.forEach(k => m[String(k.led)] = brushHex);
+    applyColorsToBoard(m);
+  };
+  $('btnClearAll').onclick = () => {
+    const m = {};
+    meta.layout.keys.forEach(k => m[String(k.led)] = '#000000');
+    applyColorsToBoard(m);
+  };
+  $('btnApplyPerKey').onclick = async () => {
+    try {
+      const res = await api('/api/per-key', 'POST', { colors: keyColors, activate: true });
+      updateStatusUI({ ...res.status, connected: true, has_backup: true });
+      toast('单键 RGB 已写入并激活');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('btnStreamStart').onclick = async () => {
+    try {
+      const res = await api('/api/stream', 'POST', {
+        action: 'start',
+        mode: selectedStreamMode,
+        speed: Number($('streamSpd').value),
+        brightness: Number($('streamBri').value),
+      });
+      $('streamStatusText').textContent = `正在播放：${res.stream.mode}`;
+      toast('已启动流式动态灯效');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('btnStreamStop').onclick = async () => {
+    try {
+      await api('/api/stream', 'POST', { action: 'stop' });
+      $('streamStatusText').textContent = '已停止';
+      toast('已停止流式动态灯效');
+    } catch (e) { toast(e.message, true); }
+  };
+
+  await refreshStatus();
+}
+
+init().catch(e => toast('初始化失败：' + e.message, true));
+</script>
+</body>
+</html>
